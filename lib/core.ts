@@ -80,7 +80,12 @@ export async function getStatus(q: Query, user: User) {
 }
 
 export async function listTrades(q: Query, user: User, opts: { account?: string; limit?: number } = {}) {
-  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 20), 1), 100);
+  return queryTrades(q, user, opts, 100);
+}
+
+/** listTrades with the row cap as a parameter; only tradesCsv raises it above 100. */
+async function queryTrades(q: Query, user: User, opts: { account?: string; limit?: number }, maxRows: number) {
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 20), 1), maxRows);
   let ids: string[];
   if (opts.account) {
     assertCanRead(user, opts.account);
@@ -110,6 +115,31 @@ export async function listTrades(q: Query, user: User, opts: { account?: string;
     pnl_usd: num(r.pnl_usd),
     source: r.source,
   }));
+}
+
+export const TRADES_CSV_COLUMNS = [
+  "id", "account", "round", "side", "strength", "opened_at", "entry_price",
+  "cost_usd", "exit_price", "closed_at", "exit_reason", "pnl_usd", "source",
+] as const;
+
+/** Columns that hold real numbers; they are written as-is so a spreadsheet keeps them numeric (e.g. -0.4). */
+const CSV_NUMERIC = new Set<string>(["id", "entry_price", "cost_usd", "exit_price", "pnl_usd"]);
+
+function csvCell(column: string, v: unknown): string {
+  if (v === null || v === undefined) return "";
+  let s = String(v);
+  // Text that a spreadsheet would run as a formula (=, +, -, @, tab, CR) gets a leading
+  // apostrophe so it opens as plain text. Numeric columns are never touched.
+  if (!CSV_NUMERIC.has(column) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Up to 1000 of the trades this user may see, newest first, as CSV (header row included). */
+export async function tradesCsv(q: Query, user: User): Promise<string> {
+  const trades = await queryTrades(q, user, { limit: 1000 }, 1000);
+  const lines = [TRADES_CSV_COLUMNS.join(",")];
+  for (const t of trades) lines.push(TRADES_CSV_COLUMNS.map((c) => csvCell(c, t[c])).join(","));
+  return lines.join("\r\n") + "\r\n";
 }
 
 async function audit(q: Query, user: User, via: Via | "system", action: string, accountId: string, detail: object) {

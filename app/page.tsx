@@ -56,6 +56,7 @@ export default async function StatusPage() {
       </div>
 
       <h2>Recent trades</h2>
+      <p className="muted"><a href="/api/trades.csv" download>Download CSV</a></p>
       <table>
         <thead>
           <tr><th>Opened</th><th>Account</th><th>Side</th><th>Entry</th><th>Cost</th><th>Exit</th><th>Why</th><th>P&amp;L</th><th></th></tr>
