@@ -28,7 +28,7 @@ It is enforced inside Postgres, not in the app, so no path (panel, MCP, a direct
 
 | Role | Sees | Can change |
 |---|---|---|
-| owner | every account | pause/resume and bet size on any account; add people |
+| owner | every account | pause/resume and bet size on any account; add and remove people |
 | mirror | its own account | pause/resume and bet size on its own account |
 | viewer | its own account | nothing |
 

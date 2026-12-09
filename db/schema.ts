@@ -2,7 +2,7 @@
 // It runs on every cold start (lib/db.ts) and in the tests, so every
 // statement must be safe to run again.
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA: string[] = [
   `create table if not exists schema_meta (
@@ -27,6 +27,9 @@ export const SCHEMA: string[] = [
      password_hash text not null,
      created_at timestamptz not null default now()
    )`,
+
+  // A removed person is disabled, not deleted, so the audit log keeps their name.
+  `alter table users add column if not exists disabled_at timestamptz`,
 
   // Hard caps live here too, so no path (panel, MCP, SQL console) can set
   // a bet above $10 or a daily loss limit above $100.

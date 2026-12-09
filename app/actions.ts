@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, ruleMessage } from "@/lib/db";
 import { createApiKey, login, makeSession, SESSION_COOKIE } from "@/lib/auth";
-import { Forbidden, issueKeyFor, setBetSize, setPaused } from "@/lib/core";
+import { Forbidden, issueKeyFor, removePerson, setBetSize, setPaused } from "@/lib/core";
 import { addUser, initialSetup, userCount } from "@/lib/setup";
 import { requireUser } from "@/lib/session";
 
@@ -141,6 +141,17 @@ export async function issueKeyAction(_prev: FormState, fd: FormData): Promise<Fo
     const key = await issueKeyFor(await db(), user, Number(str(fd, "user_id")), str(fd, "label") || "issued by owner");
     revalidatePath("/users");
     return { secret: key };
+  } catch (e) {
+    return friendly(e);
+  }
+}
+
+export async function removePersonAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    await removePerson(await db(), user, Number(str(fd, "user_id")));
+    revalidatePath("/users");
+    return { ok: "Removed." };
   } catch (e) {
     return friendly(e);
   }
