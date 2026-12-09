@@ -2,6 +2,8 @@
 
 Web control panel and remote MCP server for the Raspberry Pi Polymarket signal bot.
 
+**Live:** https://pi-bot-panel.vercel.app · **Health:** [/api/health](https://pi-bot-panel.vercel.app/api/health) · **How to contribute:** [CONTRIBUTING.md](CONTRIBUTING.md)
+
 - **Panel** (`/`): status per account, recent trades, recent changes. Every page with records needs a login.
 - **MCP server** (`/api/mcp`): lets an AI assistant check status and, if your role allows, pause trading or change the bet size.
 - **Health check** (`/api/health`): public, shows only whether the app and database are up.
@@ -69,6 +71,10 @@ npm install
 npm test        # runs against an in-memory Postgres (PGlite) with the real schema
 npm run build
 ```
+
+## Uptime alert
+
+`.github/workflows/uptime.yml` checks `/api/health` every 15 minutes. After two failed tries it opens an issue assigned to the owner, and GitHub emails it. To test it, run the workflow by hand with **simulate_outage** ticked.
 
 ## Not yet
 
