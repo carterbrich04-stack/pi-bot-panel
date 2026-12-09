@@ -12,16 +12,19 @@ beforeEach(async () => ({ q, users } = await freshDb()));
 describe("removing a person", () => {
   it("after the owner removes the viewer, their MCP key, login and session stop working", async () => {
     const key = await createApiKey(q, users.viewer.id, "viewer laptop");
+    const secondKey = await createApiKey(q, users.viewer.id, "viewer desktop");
     expect(await userForApiKey(q, key)).toMatchObject({ id: users.viewer.id });
     expect(await login(q, "viewer@example.com", "viewer-password-1")).not.toBeNull();
 
     await removePerson(q, users.owner, users.viewer.id);
 
     expect(await userForApiKey(q, key)).toBeNull();
+    expect(await userForApiKey(q, secondKey)).toBeNull();
     expect(await login(q, "viewer@example.com", "viewer-password-1")).toBeNull();
     expect(await userById(q, users.viewer.id)).toBeNull();
     const keys = await q(`select revoked_at from api_keys where user_id = $1`, [users.viewer.id]);
-    expect(keys[0].revoked_at).not.toBeNull();
+    expect(keys).toHaveLength(2);
+    for (const row of keys) expect(row.revoked_at).not.toBeNull();
   });
 
   it("writes who removed whom to the audit log", async () => {
@@ -53,5 +56,14 @@ describe("removing a person", () => {
   it("a removed person cannot be issued a new key", async () => {
     await removePerson(q, users.owner, users.viewer.id);
     await expect(issueKeyFor(q, users.owner, users.viewer.id, "x")).rejects.toThrow(/No such person/);
+    await expect(createApiKey(q, users.viewer.id, "personal key")).rejects.toThrow(/No such person/);
+  });
+
+  it("keeps access intact if the removal cannot be recorded", async () => {
+    const key = await createApiKey(q, users.viewer.id, "viewer laptop");
+    await q(`alter table audit_log add check (action <> 'remove_person')`);
+    await expect(removePerson(q, users.owner, users.viewer.id)).rejects.toThrow();
+    expect(await userById(q, users.viewer.id)).not.toBeNull();
+    expect(await userForApiKey(q, key)).not.toBeNull();
   });
 });

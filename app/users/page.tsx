@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
-import { addUserAction, issueKeyAction } from "../actions";
+import { addUserAction, issueKeyAction, removePersonAction } from "../actions";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
@@ -11,7 +11,7 @@ export default async function UsersPage() {
   if (user.role !== "owner") redirect("/");
   const q = await db();
   const [people, accounts] = await Promise.all([
-    q(`select id, email, name, role, account_id, created_at from users order by id`),
+    q(`select id, email, name, role, account_id, created_at from users where disabled_at is null order by id`),
     q(`select id, name from accounts order by id`),
   ]);
   return (
@@ -19,7 +19,7 @@ export default async function UsersPage() {
       <h1>People</h1>
       <p className="sub">Owner: sees and controls every account. Mirror: sees and controls only its own account. Viewer: read-only, own account.</p>
       <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Account</th><th>Added</th><th>MCP key for this person</th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Account</th><th>Added</th><th>MCP key for this person</th><th></th></tr></thead>
         <tbody>
           {people.map((p) => (
             <tr key={p.id}><td>{p.name}</td><td>{p.email}</td><td>{p.role}</td><td>{p.account_id}</td><td>{new Date(p.created_at).toLocaleDateString()}</td>
@@ -29,6 +29,14 @@ export default async function UsersPage() {
                   <input name="label" placeholder="label" style={{ width: 120 }} />
                   <button className="ghost">Issue key</button>
                 </ActionForm>
+              </td>
+              <td>
+                {p.id !== user.id && (
+                  <ActionForm action={removePersonAction}>
+                    <input type="hidden" name="user_id" value={p.id} />
+                    <button className="danger">Remove</button>
+                  </ActionForm>
+                )}
               </td></tr>
           ))}
         </tbody>

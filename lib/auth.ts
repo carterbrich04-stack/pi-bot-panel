@@ -61,12 +61,12 @@ export function readSession(value: string | undefined, now = Date.now()): number
 }
 
 export async function userById(q: Query, id: number): Promise<User | null> {
-  const rows = await q(`select ${USER_COLS} from users u where u.id = $1`, [id]);
+  const rows = await q(`select ${USER_COLS} from users u where u.id = $1 and u.disabled_at is null`, [id]);
   return (rows[0] as User) ?? null;
 }
 
 export async function login(q: Query, email: string, password: string): Promise<User | null> {
-  const rows = await q(`select ${USER_COLS}, u.password_hash from users u where lower(u.email) = lower($1)`, [email.trim()]);
+  const rows = await q(`select ${USER_COLS}, u.password_hash from users u where lower(u.email) = lower($1) and u.disabled_at is null`, [email.trim()]);
   const row = rows[0];
   // Hash anyway when the email is unknown so timing doesn't reveal which emails exist.
   const ok = verifyPassword(password, row?.password_hash ?? "scrypt$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
@@ -83,12 +83,15 @@ export function hashKey(key: string): string {
 
 export async function createApiKey(q: Query, userId: number, label: string): Promise<string> {
   const key = `pbp_${randomBytes(32).toString("base64url")}`;
-  await q(`insert into api_keys (user_id, label, key_hash, key_prefix) values ($1, $2, $3, $4)`, [
+  const rows = await q(`insert into api_keys (user_id, label, key_hash, key_prefix)
+       select id, $2, $3, $4 from users where id = $1 and disabled_at is null for share
+       returning id`, [
     userId,
     label.trim().slice(0, 60) || "MCP key",
     hashKey(key),
     key.slice(0, 10),
   ]);
+  if (!rows.length) throw new Error("No such person.");
   return key;
 }
 
@@ -98,7 +101,7 @@ export async function userForApiKey(q: Query, key: string | undefined): Promise<
   const rows = await q(
     `update api_keys k set last_used_at = now()
        from users u
-      where k.key_hash = $1 and k.revoked_at is null and u.id = k.user_id
+      where k.key_hash = $1 and k.revoked_at is null and u.id = k.user_id and u.disabled_at is null
       returning ${USER_COLS}`,
     [hashKey(key)],
   );

@@ -168,7 +168,7 @@ export async function recentAudit(q: Query, user: User, limit = 20) {
 /** Owner hands a person an MCP key that acts with that person's role. Shown once. */
 export async function issueKeyFor(q: Query, actor: User, targetUserId: number, label: string) {
   if (actor.role !== "owner") throw new Forbidden("Only the owner can issue keys for other people.");
-  const rows = await q(`select id, role, account_id from users where id = $1`, [targetUserId]);
+  const rows = await q(`select id, role, account_id from users where id = $1 and disabled_at is null`, [targetUserId]);
   if (!rows.length) throw new Error("No such person.");
   const key = await createApiKey(q, targetUserId, label);
   await q(`insert into audit_log (user_id, via, action, account_id, detail) values ($1, 'web', 'issue_key', $2, $3::jsonb)`, [
@@ -177,4 +177,24 @@ export async function issueKeyFor(q: Query, actor: User, targetUserId: number, l
     JSON.stringify({ for_user: targetUserId, role: rows[0].role, label }),
   ]);
   return key;
+}
+
+/** Owner removes a person: their login, session and MCP keys all stop working. */
+export async function removePerson(q: Query, actor: User, targetUserId: number) {
+  if (actor.role !== "owner") throw new Forbidden("Only the owner can remove people.");
+  if (targetUserId === actor.id) throw new Forbidden("You cannot remove yourself.");
+  const rows = await q(
+    `with removed as (
+       update users set disabled_at = now() where id = $1 and disabled_at is null
+       returning id, role, account_id
+     ), revoked as (
+       update api_keys set revoked_at = now() from removed
+       where api_keys.user_id = removed.id and revoked_at is null
+     )
+     insert into audit_log (user_id, via, action, account_id, detail)
+     select $2, 'web', 'remove_person', account_id, jsonb_build_object('for_user', id, 'role', role)
+     from removed returning id`,
+    [targetUserId, actor.id],
+  );
+  if (!rows.length) throw new Error("No such person.");
 }
